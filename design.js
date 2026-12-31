@@ -3,7 +3,7 @@
   if (new URLSearchParams(location.search).has('edit'))
     return location.replace('editor.html' + location.hash);
   const PROPS =
-    'color,background-color,background-image,font-family,font-size,font-weight,text-align,padding,margin-top,margin-bottom,gap,width,max-width,height,border-radius,clip-path,opacity,display,flex-direction,order,translate,position,z-index,--pg,--fg'.split(
+    'color,background-color,background-image,font-family,font-size,font-weight,text-align,padding,margin-top,margin-bottom,gap,width,max-width,height,border-radius,clip-path,opacity,display,flex-direction,order,translate,position,z-index,font-style,text-decoration,text-transform,line-height,letter-spacing,border-width,border-style,border-color,box-shadow,--pg,--fg'.split(
       ',',
     );
   const FONTS = ['Space Grotesk', 'Archivo', 'Instrument Serif', 'Courier Prime', 'Anton'];
@@ -31,7 +31,10 @@
       .replace(/^(?!p-)([a-z]+)-.*/, '$1')
       .replace(/[^\w-]/g, ''));
   page();
-  addEventListener('hashchange', page);
+  addEventListener('hashchange', () => {
+    page();
+    extra();
+  });
 
   /* Wording changes: rules.words maps the original text to the new text, wherever it appears. */
   const seen = new WeakMap();
@@ -105,6 +108,36 @@
     }
     return '';
   };
+  /* A block marked side sits next to the one before it. */
+  const stackUp = (list, tools) => {
+    const rows = [];
+    for (const b of Array.isArray(list) ? list : []) {
+      const h = block(b || {}, tools);
+      if (!h) continue;
+      if (b.side && rows.length) rows.at(-1).push(h);
+      else rows.push([h]);
+    }
+    return rows.map((x) => (x.length > 1 ? `<div class="pgrow">${x.join('')}</div>` : x[0])).join('');
+  };
+  /* Blocks added to the site's own pages: rules.extra maps a page to { top, bottom }. */
+  const extra = () => {
+    const app = document.querySelector('#app'),
+      x = D.rules.extra,
+      k = document.body.dataset.page,
+      e = x && Object.hasOwn(x, k) ? x[k] : null;
+    for (const at of ['top', 'bottom']) {
+      const old = document.querySelector('.xt-' + at),
+        h = e && D.tools ? stackUp(e[at], D.tools) : '';
+      if (!h) {
+        old?.remove();
+        continue;
+      }
+      const s = old || document.createElement('section');
+      s.className = 'sec pg xt-' + at;
+      if (s.innerHTML !== h) s.innerHTML = h;
+      if (!old) at === 'top' ? app.before(s) : app.after(s);
+    }
+  };
   const menu = () => {
     const nav = document.querySelector('nav');
     nav.querySelectorAll('[data-own]').forEach((a) => a.remove());
@@ -125,7 +158,7 @@
     page(k, tools) {
       const p = own().find(([x]) => x === k)?.[1];
       return p
-        ? `<section class="sec pg pg-${k}"><h1 data-b="title">${esc(p.title)}</h1>${(Array.isArray(p.blocks) ? p.blocks : []).map((b) => block(b || {}, tools)).join('')}</section>`
+        ? `<section class="sec pg pg-${k}"><h1 data-b="title">${esc(p.title)}</h1>${stackUp(p.blocks, tools)}</section>`
         : '<section class="sec" style="padding-top:36px"><h1>That page isn’t here</h1><p style="margin-top:16px"><a class="btn" href="#home">See all shows</a></p></section>';
     },
     rules: {},
@@ -133,6 +166,7 @@
     original,
     BOX,
     hintKey,
+    extra,
     apply() {
       st.textContent = css(D.rules);
       const used = FONTS.filter((f) => st.textContent.includes(`"${f}"`)).map(
@@ -140,10 +174,11 @@
       );
       const href = used.length ? `https://fonts.googleapis.com/css2?${used.join('&')}&display=swap` : '';
       if (href && fonts.getAttribute('href') !== href) fonts.href = href;
-      const now = JSON.stringify(D.rules.pages || {});
+      const now = JSON.stringify([D.rules.pages, D.rules.extra]);
       if (now !== drawn) {
         drawn = now;
         menu();
+        extra();
         if (location.hash.startsWith('#p-')) D.redraw?.();
       }
       words(document.body);

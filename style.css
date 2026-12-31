@@ -2507,3 +2507,31 @@ header > a {
 .played + h2 {
   margin-top: 40px;
 }
+
+.xt-top {
+  padding-bottom: 36px;
+}
+.pgrow {
+  width: 100%;
+  display: flex;
+  gap: 34px;
+  align-items: flex-start;
+}
+.pgrow > * {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-top: 0;
+}
+.pgrow > .go {
+  flex: none;
+}
+@media (max-width: 720px) {
+  .pgrow {
+    flex-direction: column;
+    gap: 22px;
+  }
+  .pgrow > * {
+    flex: none;
+    max-width: 100%;
+  }
+}

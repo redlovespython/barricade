@@ -86,8 +86,19 @@
   /* ---------- added pages ---------- */
   const slug = () => (win.location.hash.startsWith('#p-') ? win.location.hash.slice(3) : '');
   const mine = () => rules.pages?.[slug()];
-  const blockOf = (e) => (mine() && e?.closest?.('[data-b]')?.dataset.b) || '';
-  const blk = () => mine()?.blocks.find((b) => b.id === blockOf(el));
+  const blockOf = (e) => e?.closest?.('[data-b]')?.dataset.b || '';
+  /* The lists of added blocks on this page. The site's own pages have one above their content and one below. */
+  const spot = () => doc.body.dataset.page;
+  const lists = () =>
+    mine() ? [mine().blocks] : slug() ? [] : ['top', 'bottom'].map((k) => rules.extra?.[spot()]?.[k] || []);
+  const listOf = () => lists().find((L) => L.some((b) => b.id === blockOf(el)));
+  const blk = () => listOf()?.find((b) => b.id === blockOf(el));
+  const room = () => {
+    if (mine()) return;
+    const x = ((rules.extra ??= {})[spot()] ??= {});
+    x.top ??= [];
+    x.bottom ??= [];
+  };
   const forget = (part) => {
     for (const z of ['all', 'phone', 'computer'])
       for (const s in rules[z] || {}) if (s.split(/[\s>.:[\]=()]+/).includes(part)) delete rules[z][s];
@@ -125,8 +136,10 @@
   const addBlock = (t) => {
     const id = Math.random().toString(36).slice(2, 8);
     mark();
-    const at = mine().blocks.indexOf(blk());
-    mine().blocks.splice(at >= 0 ? at + 1 : blockOf(el) === 'title' ? 0 : mine().blocks.length, 0, {
+    room();
+    const L = listOf() || lists().at(-1),
+      at = L.indexOf(blk());
+    L.splice(at >= 0 ? at + 1 : blockOf(el) === 'title' ? 0 : L.length, 0, {
       id,
       t,
       v: t === 'picture' ? shows[0]?.poster || '' : KINDS[t][1],
@@ -154,7 +167,7 @@
     if (b.t === 'heading' || b.t === 'text' || b.t === 'button') {
       const L = [
           ...PAGES.map(([k, n]) => ['#' + k, n]),
-          ...Object.entries(rules.pages).map(([k, p]) => ['#p-' + k, p.title]),
+          ...Object.entries(rules.pages || {}).map(([k, p]) => ['#p-' + k, p.title]),
         ],
         web = b.t === 'button' && !L.some(([k]) => k === b.to);
       return `<textarea data-word aria-label="Wording" rows="${b.t === 'text' ? 5 : 2}">${esc(b.v)}</textarea>${b.t === 'button' ? `<select data-to aria-label="Goes to">${L.map(([k, n]) => `<option value="${esc(k)}" ${k === b.to ? 'selected' : ''}>Goes to ${esc(n)}</option>`).join('')}<option value="web" ${web ? 'selected' : ''}>Goes to another website</option></select>${web ? `<input type="text" data-web inputmode="url" placeholder="https://" aria-label="Web address" value="${esc(b.to === 'https://' ? '' : b.to)}">` : ''}` : ''}`;
@@ -184,6 +197,10 @@
   const path = (e, one) => {
     const o = [];
     for (let x = e; x && x !== doc.body && x !== doc.documentElement; x = x.parentElement) {
+      if (x.dataset?.b && x.dataset.b !== 'title') {
+        o.unshift('.b-' + x.dataset.b);
+        break;
+      }
       if (x.id === 'app' || x.tagName === 'HEADER' || x.tagName === 'FOOTER') {
         o.unshift(x.id ? '#app' : x.tagName.toLowerCase());
         break;
@@ -263,6 +280,12 @@
   const clean = () => {
     for (const z of ['all', 'phone', 'computer', 'words', 'hints', 'pages'])
       if (rules[z] && !Object.keys(rules[z]).length) delete rules[z];
+    for (const k in rules.extra) {
+      const x = rules.extra[k];
+      for (const at in x) if (!x[at].length) delete x[at];
+      if (!Object.keys(x).length) delete rules.extra[k];
+    }
+    if (rules.extra && !Object.keys(rules.extra).length) delete rules.extra;
   };
   let named = '';
   const apply = () => {
@@ -398,7 +421,9 @@
   };
   const colorRow = (k, t, none) => {
     const g = win.getComputedStyle(el),
-      v = hex(k === 'color' || k === '--fg' ? g.color : g.backgroundColor);
+      v = hex(
+        k === 'border-color' ? g.borderTopColor : k === 'color' || k === '--fg' ? g.color : g.backgroundColor,
+      );
     return `<div><div class="top"><span class="lab">${t}</span>${get(k) != null ? `<button class="crumb" data-reset="${k}">Reset</button>` : ''}</div><div class="sw">${none ? `<button class="none" data-color="${k}" data-v="transparent" aria-label="No background" aria-pressed="${!v}"></button>` : ''}${swatches()
       .map(
         (c) =>
@@ -418,12 +443,17 @@
     gap: ['Between', 0, 100],
     'border-radius': ['Rounding', 0, 80],
     opacity: ['Visible', 0, 100],
+    'line-height': ['Line gap', 80, 260],
+    'letter-spacing': ['Letter gap', -5, 30],
+    'border-width': ['Border', 0, 24],
   };
-  const unit = (k) => (k === 'width' ? '%' : k === 'opacity' ? '' : 'px');
+  const unit = (k) => (k === 'width' ? '%' : ['opacity', 'line-height'].includes(k) ? '' : 'px');
   const now = (k) => {
     const g = win.getComputedStyle(el),
       r = el.getBoundingClientRect();
     if (k === 'opacity') return Math.round((get(k) ?? g.opacity) * 100);
+    if (k === 'line-height')
+      return Math.round((get(k) ?? (parseFloat(g.lineHeight) / parseFloat(g.fontSize) || 1.2)) * 100);
     if (get(k) != null) return Math.round(parseFloat(get(k)));
     if (k === 'width')
       return Math.min(100, Math.round((r.width / (el.parentElement?.clientWidth || r.width)) * 100));
@@ -433,11 +463,21 @@
   const row = (k) => {
     const [t, a, b] = ROWS[k],
       v = now(k),
-      u = { width: '%', opacity: '%' }[k] || 'px';
+      u = { width: '%', opacity: '%', 'line-height': '%' }[k] || 'px';
     return `<div class="row"><span>${t}${get(k) != null ? `<button class="rs" data-reset="${k}" aria-label="Reset ${t.toLowerCase()}">Reset</button>` : ''}</span><input type="range" data-k="${k}" min="${a}" max="${b}" value="${v}" aria-label="${t}"><input type="number" data-k="${k}" value="${v}" aria-label="${t} in ${u === '%' ? 'percent' : 'pixels'}"></div>`;
   };
   const seg = (k, O) =>
-    `<div class="seg full" role="group">${O.map(([v, t]) => `<button data-set="${k}" data-v="${v}" aria-pressed="${(k === 'font-weight' ? (win.getComputedStyle(el).fontWeight >= 600 ? '700' : '400') : win.getComputedStyle(el).getPropertyValue(k).replace('start', 'left')) === v}">${t}</button>`).join('')}</div>`;
+    `<div class="seg full" role="group">${O.map(([v, t]) => `<button data-set="${k}" data-v="${v}" aria-pressed="${(k === 'box-shadow' ? get(k) || 'none' : k === 'font-weight' ? (win.getComputedStyle(el).fontWeight >= 600 ? '700' : '400') : win.getComputedStyle(el).getPropertyValue(k).replace('start', 'left')) === v}">${t}</button>`).join('')}</div>`;
+  const SHADOWS = [
+    ['none', 'No shadow'],
+    ['0 8px 24px rgb(0 0 0 / .22)', 'Soft'],
+    ['0 14px 40px rgb(0 0 0 / .5)', 'Strong'],
+  ];
+  const TOGS = [
+    ['font-style', 'italic', 'Italic'],
+    ['text-decoration', 'underline', 'Underline'],
+    ['text-transform', 'uppercase', 'Caps'],
+  ];
   const fontRow = () => {
     const f =
       ((whole() ? rules[size]?.[sel() + ' body']?.['font-family'] : get('font-family')) || '').split(
@@ -466,10 +506,15 @@
       panel.innerHTML =
         (mine()
           ? pageTools()
-          : `<h2>${small.matches ? 'Tap' : 'Click'} anything to change it</h2><p>Then drag it to move it, or pull a corner to resize it.</p><div class="act" style="margin-top:14px"><button data-a="page">Page colors and font</button><button data-a="addpage">Add a page</button></div>`) +
+          : `<h2>${small.matches ? 'Tap' : 'Click'} anything to change it</h2><p>Then drag it to move it, or pull a corner to resize it.</p><div class="act" style="margin-top:14px"><button data-a="page">Page colors and font</button><button data-a="addpage">Add a page</button></div>${slug() ? '' : `<section class="now"><span class="lab">Add to this page</span>${addRow()}${spot() === 'show' ? '<p style="margin:0">It shows up on every show’s page.</p>' : ''}</section>`}`) +
         (hidden.length
           ? `<section class="now" style="display:grid"><span class="lab">Hidden</span><div class="act">${hidden.map(([z, s], i) => `<button data-show="${i}">Show ${esc((find(s)[0] ? name(find(s)[0]) : 'item').toLowerCase())}${find(s)[0]?.textContent.trim() ? ' “' + esc(find(s)[0].textContent.trim().slice(0, 18)) + '”' : ''}</button>`).join('')}</div></section>`
           : '');
+      if (!same())
+        panel.insertAdjacentHTML(
+          'beforeend',
+          '<section class="now"><button data-a="discard">Discard unpublished changes</button></section>',
+        );
       panel.querySelectorAll('[data-show]').forEach(
         (b) =>
           (b.onclick = () => {
@@ -509,7 +554,10 @@
                 ['left', 'Left'],
                 ['center', 'Center'],
                 ['right', 'Right'],
-              ])
+              ]) +
+              `<div class="seg full" role="group">${TOGS.map(([k, v, n]) => `<button data-tog="${k}" aria-pressed="${g.getPropertyValue(k).includes(v)}">${n}</button>`).join('')}</div>` +
+              row('line-height') +
+              row('letter-spacing')
         }`,
       ]);
     S.push([
@@ -530,6 +578,9 @@
         row('width') +
           row('height') +
           row('border-radius') +
+          row('border-width') +
+          (now('border-width') ? colorRow('border-color', 'Border color') : '') +
+          seg('box-shadow', SHADOWS) +
           (g.clipPath !== 'none' || get('clip-path')
             ? `<button data-a="cut" aria-pressed="${g.clipPath !== 'none'}">Angled edges</button>`
             : ''),
@@ -542,7 +593,7 @@
       S.push([
         'arrange',
         'Arrange',
-        `<div class="two"><button data-a="earlier">Move earlier</button><button data-a="later">Move later</button></div>${mine() ? `<span class="lab">Add below this</span>${addRow()}` : ''}${group ? `<div class="seg full"><button data-a="stack">Stack</button><button data-a="side">Side by side</button></div>` : ''}${get('translate') ? '<button data-reset="translate">Put back where it was</button>' : ''}<div class="two"><button data-a="hide">${B && el.dataset.b ? 'Delete' : 'Hide'}</button><button data-a="reset">Reset all of it</button></div>`,
+        `<div class="two"><button data-a="earlier">Move earlier</button><button data-a="later">Move later</button></div>${B && el.dataset.b ? `<div class="two"><button data-a="copy">Duplicate</button><button data-a="beside" aria-pressed="${!!B.side}" ${listOf().indexOf(B) ? '' : 'disabled'}>Side by side</button></div>` : ''}${mine() || B ? `<span class="lab">Add below this</span>${addRow()}` : ''}${group ? `<div class="seg full"><button data-a="stack">Stack</button><button data-a="side">Side by side</button></div>` : ''}${get('translate') ? '<button data-reset="translate">Put back where it was</button>' : ''}<div class="two"><button data-a="hide">${B && el.dataset.b ? 'Delete' : 'Hide'}</button><button data-a="reset">Reset all of it</button></div>`,
       ]);
     }
     if (tab !== 'where' && !S.some(([k]) => k === tab)) tab = S[0][0];
@@ -577,12 +628,22 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     S.forEach((k, n) => set({ order: String(n + 1) }, sel(p) + '>' + k.tagName.toLowerCase() + nth(k)));
   };
   const shuffle = (by) => {
-    const B = mine().blocks,
-      i = B.indexOf(blk()),
-      j = i + by;
-    if (j < 0 || j >= B.length) return toast(by < 0 ? 'It’s already first.' : 'It’s already last.');
+    const L0 = listOf().indexOf(blk());
     mark();
-    B.splice(j, 0, B.splice(i, 1)[0]);
+    room();
+    const A = lists(),
+      L = listOf(),
+      b = blk(),
+      j = L0 + by;
+    let to = L,
+      at = j;
+    if (j < 0 || j >= L.length) {
+      to = A[A.indexOf(L) + by];
+      if (!to) return toast(by < 0 ? 'It’s already first.' : 'It’s already last.');
+      at = by < 0 ? to.length : 0;
+    }
+    L.splice(L0, 1);
+    to.splice(at, 0, b);
   };
   const act = {
     up: () => pick(up(el)),
@@ -593,6 +654,30 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     earlier: () => (blk() && el.dataset.b ? shuffle(-1) : reorder(-1)),
     later: () => (blk() && el.dataset.b ? shuffle(1) : reorder(1)),
     addpage: () => addPage(),
+    copy: () => {
+      const b = blk(),
+        L = listOf(),
+        id = Math.random().toString(36).slice(2, 8);
+      mark();
+      L.splice(L.indexOf(b) + 1, 0, { ...copy(b), id });
+      for (const z of ['all', 'phone', 'computer'])
+        for (const [s, o] of Object.entries(rules[z] || {}))
+          if (s.split(/[\s>.:[\]=()]+/).includes('b-' + b.id))
+            rules[z][s.replace('b-' + b.id, 'b-' + id)] = copy(o);
+      apply();
+      const e = doc.querySelector(`[data-b="${id}"]`);
+      if (e) pick(e);
+    },
+    beside: () => {
+      mark();
+      if (blk().side) delete blk().side;
+      else blk().side = true;
+    },
+    discard: () => {
+      mark();
+      rules = copy(live);
+      toast('Back to the published version. Undo brings your changes back.');
+    },
     menu: () => {
       if (!mine().menu && inMenu() > 1) return toast('The menu fits two added pages. Take one out first.');
       mark();
@@ -607,6 +692,8 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
       forget('p-' + k);
       for (const p of Object.values(rules.pages))
         for (const b of p.blocks) if (b.to === '#p-' + k) b.to = '#home';
+      for (const x of Object.values(rules.extra || {}))
+        for (const L of Object.values(x)) for (const b of L) if (b.to === '#p-' + k) b.to = '#home';
       win.location.hash = 'home';
       toast(`Deleted ${name}. Undo brings it back.`);
     },
@@ -618,7 +705,8 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
       mark();
       const b = blk();
       if (b && el.dataset.b) {
-        mine().blocks.splice(mine().blocks.indexOf(b), 1);
+        const L = listOf();
+        L.splice(L.indexOf(b), 1);
         forget('b-' + b.id);
         pick(null);
         return toast('Deleted. Undo brings it back.');
@@ -650,8 +738,15 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
           ? { 'max-width': null }
           : d.reset === 'translate'
             ? { position: null, 'z-index': null }
-            : {}),
+            : d.reset === 'border-width'
+              ? { 'border-style': null, 'border-color': null }
+              : {}),
       });
+    } else if (d.tog) {
+      const v = TOGS.find(([k]) => k === d.tog)[1],
+        off = win.getComputedStyle(el).getPropertyValue(d.tog).includes(v);
+      mark();
+      set({ [d.tog]: off ? (d.tog === 'font-style' ? 'normal' : 'none') : v });
     } else if (d.color) {
       mark();
       set({ [d.color]: d.v });
@@ -670,12 +765,15 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
           ? `[data-color="${d.color}"][data-v="${d.v}"]`
           : d.set
             ? `[data-set="${d.set}"][data-v="${d.v}"]`
-            : '';
+            : d.tog
+              ? `[data-tog="${d.tog}"]`
+              : '';
     if (q) panel.querySelector(q)?.focus({ preventScroll: true });
   });
   const setK = (k, v) =>
     set({
-      [k]: k === 'opacity' ? String(v / 100) : v + unit(k),
+      [k]: k === 'opacity' || k === 'line-height' ? String(v / 100) : v + unit(k),
+      ...(k === 'border-width' ? { 'border-style': 'solid' } : {}),
       ...(k === 'width' ? { 'max-width': 'none' } : {}),
     });
   panel.addEventListener('input', (e) => {
@@ -732,7 +830,10 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
           .map((x) => `[${x.name}="${CSS.escape(x.value)}"]`)
           .join('');
     draw();
-    if (q) panel.querySelector(q)?.focus({ preventScroll: true });
+    const n = q && panel.querySelector(q);
+    if (!n) return;
+    n.focus({ preventScroll: true });
+    if (/^(number|text)$/.test(n.type)) n.select();
   };
   panel.addEventListener('pointerdown', () => (pressed = true));
   for (const k of ['pointerup', 'pointercancel'])
@@ -1076,6 +1177,15 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
         const s = JSON.parse(localStorage.getItem(KEY));
         if (s?.rules) {
           rules = s.rules;
+          /* Added blocks used to be found by their place on the page, now by their own name. */
+          for (const z of ['all', 'phone', 'computer'])
+            for (const k of Object.keys(rules[z] || {})) {
+              const n = k.replace(/^(body\S*) \S*?\.b-([a-z0-9]+)/, '$1 .b-$2');
+              if (n !== k) {
+                rules[z][n] = { ...rules[z][k], ...rules[z][n] };
+                delete rules[z][k];
+              }
+            }
           const f = JSON.stringify;
           if (f(s.base) !== f(live) && f(s.rules) !== f(live)) {
             if (f(s.rules) === f(s.base)) rules = copy(live);

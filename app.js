@@ -1301,7 +1301,11 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
     if (k === 'show' && show(id)) seen(id);
     if (f) document.getElementById(f)?.focus({ preventScroll: true });
   };
-  if (window.design) design.redraw = draw;
+  if (window.design) {
+    design.redraw = draw;
+    design.tools = { gal, up, shows };
+    design.extra();
+  }
   /* Poster rail: the centred poster sets scale, page colour and caption. */
   const stage = () => {
     const R = $('#rail'),
