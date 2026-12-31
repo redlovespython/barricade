@@ -1,0 +1,36 @@
+name: Setlists
+on:
+  schedule:
+    - cron: '23 15 * * *'
+  push:
+    branches: [main]
+    paths: [content/shows.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: setlists
+jobs:
+  setlists:
+    runs-on: ubuntu-latest
+    env:
+      SETLISTFM_KEY: ${{ secrets.SETLISTFM_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.SETLISTFM_KEY != ''
+      - name: Look up setlists
+        if: env.SETLISTFM_KEY != ''
+        run: python3 .github/setlists.py
+      - name: Save them
+        if: env.SETLISTFM_KEY != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add content/setlists.json
+          git diff --cached --quiet && exit 0
+          git config user.name redlovespython
+          git config user.email redlovespython@users.noreply.github.com
+          git commit -m "Update setlists"
+          git pull --rebase
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

@@ -2421,23 +2421,86 @@ nav a[href='#log'] {
   margin-top: 0;
 }
 
+/* Menu items are as wide as their names. Only a very long added name gets shortened. */
+nav a {
+  flex: none;
+  white-space: nowrap;
+}
+nav a[data-own] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 nav a[data-own] span {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-@media (min-width: 721px) {
-  nav a[data-own] span {
-    max-width: 14ch;
+header > a {
+  flex: none;
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  nav:has([data-own]) a:not([href='#log']) {
+    padding-inline: 9px;
+  }
+  header:has([data-own]) .wm {
+    display: none;
+  }
+  header:has([data-own]) .mk {
+    display: block;
   }
 }
 @media (max-width: 720px) {
-  nav:has([data-own] + [data-own]) {
-    padding-inline: 2px;
+  nav:has([data-own]) {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    padding-inline: 10px;
   }
   nav:has([data-own]) a[href='#log'] {
     clip-path: none;
-    white-space: nowrap;
   }
+  nav:has([data-own]) a:not([data-own]) {
+    min-width: 44px;
+  }
+}
+@media (max-width: 359px) {
+  nav:has([data-own]) a {
+    font-size: 11px !important;
+  }
+}
+
+.played {
+  margin-top: 34px;
+}
+.played summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.played summary::-webkit-details-marker {
+  display: none;
+}
+.played summary h2 {
+  margin: 0;
+}
+.played summary::after {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.played[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.played .trk {
+  margin: 10px 0 14px;
+}
+.played + h2 {
+  margin-top: 40px;
 }

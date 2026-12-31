@@ -5,9 +5,14 @@
       if (!r.ok) throw Error(f);
       return r.json();
     });
-  let site, showList;
+  let site, showList, setlists;
   try {
-    [site, showList] = await Promise.all([load('site.json'), load('shows.json'), window.design?.ready]);
+    [site, showList, setlists] = await Promise.all([
+      load('site.json'),
+      load('shows.json'),
+      load('setlists.json').catch(() => ({})),
+      window.design?.ready,
+    ]);
   } catch {
     document.querySelector('#app').innerHTML =
       '<section class="sec" style="padding-top:36px"><h1>The site didn’t load</h1><p style="margin-top:16px">Refresh the page to try again.</p></section>';
@@ -623,6 +628,15 @@ ${C.map((c) => {
       const s = show(l.s);
       return `<article class="ent"><a href="#show-${s.id}" style="--ar:${ar(s)}">${poster(s)}</a><div>${by ? `<a class="by" href="#${uh(l.u)}">${ava(l.u, 32)}${esc(nm(l.u))}</a>` : ''}<div class="hd"><div><h2><a href="#show-${s.id}">${esc(s.artist)}</a></h2><p class="sm q" style="margin-top:5px">${place(s)}<br>${when(s)}</p></div>${num(l)}${more(l)}</div>${entry(l)}</div></article>`;
     }).join('')}</div>`;
+  /* Setlists from setlist.fm, looked up by .github/setlists.py. When nobody has added the night itself, it's the nearest one. */
+  const played = (id) => (Array.isArray(setlists?.[id]) ? setlists[id] : []);
+  const setsFor = (s) =>
+    played(s.id)
+      .map((x, i) => {
+        const same = x.date === s.date;
+        return `<details class="played" ${same && !i ? 'open' : ''}><summary><h2>What ${esc(x.artist)} played${same ? '' : ` in ${esc(x.city)}`}</h2></summary>${same ? '' : `<p class="q">That was ${day(x.date)}. This night’s set isn’t on setlist.fm yet.</p>`}<ol class="trk">${x.songs.map((t) => `<li>${esc(t.name)}${t.by || t.encore ? ` <span class="q">${[t.by && esc(t.by) + ' cover', t.encore && 'encore'].filter(Boolean).join(', ')}</span>` : ''}</li>`).join('')}</ol><p class="q"><a href="${/^https:\/\/www\.setlist\.fm\//.test(x.url) ? esc(x.url) : 'https://www.setlist.fm'}" target="_blank" rel="noopener">See it on setlist.fm</a></p></details>`;
+      })
+      .join('');
   const uh = (u) => 'u-' + hash(u);
 
   const view = {
@@ -649,7 +663,7 @@ ${f.length ? `<section class="sec"><h2>From your friends</h2>${diary(f, 1)}</sec
       paint(rgb(hex(s)));
       return `<div class="one"><div class="pic" style="--ar:${ar(s)}">${poster(s, 0)}</div><div><div class="hdx"><h1>${esc(s.artist)}</h1>${fixable(id) ? `<details class="menu"><summary class="ib" aria-label="Show options">${ic('dots')}</summary><div><button data-a="fix" data-v="${id}">${ic('pen')}Fix show details</button></div></details>` : ''}</div><p class="facts">${place(s)}<br>${when(s, 1)}${others(s).length ? `<br>with ${list(others(s).map(al))}${/ and more$/.test(s.sup) ? ' and more' : ''}` : ''}</p>${goers(id).length ? `<p style="margin:-8px 0 22px">${list(g)} ${g.length > 1 ? 'are' : 'is'} going</p>` : ''}<div class="do">${action(s)}${s.fest ? '' : `${listen(bill(s)[0], s.listen)}<a class="btn" href="#${ah(bill(s)[0])}">More shows</a>`}</div>${wanted(s) ? `<p style="margin-top:22px">${wanted(s)}</p>` : ''}${s.note ? `<p class="hint" style="max-width:44ch;margin-top:22px">${esc(s.note)}</p>` : ''}
 <div class="logs">${av('r') ? `<p class="avg"><span class="num">${av('r')}</span> average from ${L.length} people</p>` : ''}${L.map((l) => `<article class="log"><div class="top"><a class="by" href="#${l.u === me ? 'diary' : uh(l.u)}">${ava(l.u)}${esc(nm(l.u))}</a>${num(l)}${more(l)}</div>${entry(l, 1)}</article>`).join('')}</div>
-${s.set.length ? `<h2>On the album</h2><ol class="trk">${s.set.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</div></div>`;
+${setsFor(s)}${s.set.length ? `<h2>On the album</h2><ol class="trk">${s.set.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</div></div>`;
     },
     diary() {
       return book(me);
@@ -1695,7 +1709,10 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
         .filter((s) => !s.fest)
         .map((s) => s.venue),
     known: () => shows().flatMap(bill),
-    songs: () => theShow()?.set || [],
+    songs: () => [
+      ...played(theShow()?.id).flatMap((x) => x.songs.map((t) => t.name)),
+      ...(theShow()?.set || []),
+    ],
   };
   const sugOff = () => document.querySelectorAll('.sug').forEach((x) => x.remove());
   const sugOn = (t) => {

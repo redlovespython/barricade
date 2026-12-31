@@ -98,6 +98,7 @@
       const a = document.createElement('a');
       a.href = '#p-' + k;
       a.dataset.own = k;
+      a.style.flexShrink = String(p.title).length > 10 ? 1000 : 1;
       a.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 3.500L15 3l4 4.500V21l-13.500-.5zM9 11h6M9 15.500h6"/></svg><span>${esc(p.title)}</span>`;
       if (location.hash === a.hash) a.setAttribute('aria-current', 'page');
       nav.append(a);
