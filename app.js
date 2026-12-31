@@ -169,6 +169,130 @@
     typeof s.venue === 'string' &&
     /^\d{4}-\d\d-\d\d$/.test(s.date) &&
     /^[\w-]+$/.test(s.id);
+  /* Everything on setlist.fm, through the helper in search/worker.js. site.search holds its address; without one this stays off. */
+  const helper = /^(https:\/\/[\w.-]+|http:\/\/localhost:\d+)\/?$/.test(site.search || '') ? site.search : '',
+    farSets = {};
+  const far = { q: '', rows: [], more: '', st: '' };
+  let farT = 0,
+    farN = 0;
+  const askFar = async (o) => {
+    const r = await fetch(helper + '?' + new URLSearchParams(o), { signal: AbortSignal.timeout(20000) }),
+      d = await r.json();
+    if (!r.ok || !Array.isArray(d.shows)) throw Error(String(r.status));
+    const rows = d.shows
+      .filter((x) => x && /^[0-9a-f]{6,10}$/.test(x.id) && x.artist && /^\d{4}-\d\d-\d\d$/.test(x.date))
+      .map((x) => {
+        const id = 'sf-' + x.id;
+        const g = (v, n = 200) => String(v ?? '').slice(0, n);
+        farSets[id] = {
+          region: g(x.region),
+          show: {
+            id,
+            artist: g(x.artist),
+            date: x.date,
+            venue: g(x.venue),
+            city: g(x.city),
+            sup: '',
+            note: '',
+            set: [],
+            img: '',
+            w: 0,
+            h: 0,
+            c: '',
+            listen: '',
+          },
+          sets: [
+            {
+              artist: g(x.artist),
+              date: x.date,
+              city: g(x.city),
+              url: g(x.url, 400),
+              songs: (Array.isArray(x.songs) ? x.songs : []).filter((s) => s && typeof s.name === 'string'),
+            },
+          ],
+        };
+        return id;
+      });
+    return { rows, more: typeof d.more === 'string' ? d.more : '' };
+  };
+  const lookFar = (q, more) => {
+    clearTimeout(farT);
+    const n = ++farN;
+    q = q.trim();
+    if (!helper) return;
+    if (!more) Object.assign(far, { q, rows: [], more: '', st: q.length > 2 ? 'busy' : '' });
+    else far.st = 'more';
+    fillFar();
+    if (!far.st) return;
+    farT = setTimeout(
+      async () => {
+        try {
+          const d = await askFar(more ? { more: far.more } : { q });
+          if (n !== farN) return;
+          far.rows = [...new Set([...far.rows, ...d.rows])];
+          far.more = d.more;
+          far.st = 'done';
+        } catch {
+          if (n !== farN) return;
+          far.st = 'fail';
+        }
+        fillFar();
+      },
+      more ? 0 : 600,
+    );
+  };
+  /* A show already on the site wins over its copy on setlist.fm. */
+  const twinOf = (s) =>
+    shows().find((x) => x.date === s.date && !x.fest && bill(x).some((a) => same(a, s.artist)));
+  const fillFar = () => {
+    for (const box of document.querySelectorAll('[data-far]')) {
+      const log = box.dataset.far === 'log',
+        typed = $(log ? '#n-q' : '#q')?.value.trim() || '';
+      if (!helper || typed.length < 3) {
+        box.innerHTML = '';
+        continue;
+      }
+      if (far.q !== typed) {
+        lookFar(typed);
+        return;
+      }
+      const seen = new Set(),
+        rows = far.rows.flatMap((id) => {
+          const f = farSets[id],
+            t = twinOf(f.show),
+            s = t || f.show;
+          if (seen.has(s.id) || (log && up(s))) return [];
+          seen.add(s.id);
+          return [
+            `<li><a href="#${log ? 'log' : 'show'}-${s.id}"><h3>${esc(f.show.artist)}</h3><span>${esc([s.venue, s.city, f.region].filter(Boolean).join(', '))}</span><span class="q">${when(s)}</span></a></li>`,
+          ];
+        });
+      box.innerHTML = `<h2>On setlist.fm</h2>${rows.length ? `<ul class="far">${rows.join('')}</ul>` : ''}${
+        far.st === 'busy' || far.st === 'more'
+          ? '<p class="q" role="status">Searching…</p>'
+          : far.st === 'fail'
+            ? `<p role="status">setlist.fm didn’t answer.</p><button type="button" class="btn" data-a="farAgain">Try again</button>`
+            : far.more
+              ? `<button type="button" class="btn" data-a="farMore">Show more</button>`
+              : rows.length
+                ? ''
+                : '<p role="status">Nothing there by that name. Check the spelling, or try just the band.</p>'
+      }`;
+    }
+  };
+  /* Opens a setlist.fm show from its address, and gets the songs for one already in a diary. */
+  const tried = {};
+  const fetchFar = async (id) => {
+    if (!helper || farSets[id] || tried[id]) return;
+    tried[id] = 'busy';
+    try {
+      await askFar({ id: id.slice(3) });
+      tried[id] = 'done';
+    } catch {
+      tried[id] = 'fail';
+    }
+    if (location.hash.slice(1).replace(/^(show|log)-/, '') === id) draw();
+  };
   const customs = () => {
     const m = {};
     for (const p of Object.values(people))
@@ -178,7 +302,7 @@
     return Object.values(m).filter((s) => !base.some((b) => b.id === s.id));
   };
   const shows = () => [...base, ...customs()],
-    show = (id) => shows().find((s) => s.id === id);
+    show = (id) => shows().find((s) => s.id === id) || farSets[id]?.show;
   const logs = () =>
     Object.entries(people).flatMap(([u, p]) =>
       Object.entries(p.logs || {})
@@ -439,7 +563,9 @@
         (p.length
           ? `<h2 style="margin-top:${n.length ? 72 : 0}px">Already happened</h2><ul class="gal">${gal(p)}</ul>`
           : '') ||
-      `<p class="empty">No shows match that.</p><a class="btn" href="#log">${ic('add')}Add the show</a>`
+      (helper && k.length > 2
+        ? ''
+        : `<p class="empty">No shows match that.</p><a class="btn" href="#log">${ic('add')}Add the show</a>`)
     );
   };
   const comments = (l) =>
@@ -629,12 +755,17 @@ ${C.map((c) => {
       return `<article class="ent"><a href="#show-${s.id}" style="--ar:${ar(s)}">${poster(s)}</a><div>${by ? `<a class="by" href="#${uh(l.u)}">${ava(l.u, 32)}${esc(nm(l.u))}</a>` : ''}<div class="hd"><div><h2><a href="#show-${s.id}">${esc(s.artist)}</a></h2><p class="sm q" style="margin-top:5px">${place(s)}<br>${when(s)}</p></div>${num(l)}${more(l)}</div>${entry(l)}</div></article>`;
     }).join('')}</div>`;
   /* Setlists from setlist.fm, looked up by .github/setlists.py. When nobody has added the night itself, it's the nearest one. */
-  const played = (id) => (Array.isArray(setlists?.[id]) ? setlists[id] : []);
+  const played = (id) => (Array.isArray(setlists?.[id]) ? setlists[id] : farSets[id]?.sets || []);
   const setsFor = (s) =>
     played(s.id)
       .map((x, i) => {
-        const same = x.date === s.date;
-        return `<details class="played" ${same && !i ? 'open' : ''}><summary><h2>What ${esc(x.artist)} played${same ? '' : ` in ${esc(x.city)}`}</h2></summary>${same ? '' : `<p class="q">That was ${day(x.date)}. This night’s set isn’t on setlist.fm yet.</p>`}<ol class="trk">${x.songs.map((t) => `<li>${esc(t.name)}${t.by || t.encore ? ` <span class="q">${[t.by && esc(t.by) + ' cover', t.encore && 'encore'].filter(Boolean).join(', ')}</span>` : ''}</li>`).join('')}</ol><p class="q"><a href="${/^https:\/\/www\.setlist\.fm\//.test(x.url) ? esc(x.url) : 'https://www.setlist.fm'}" target="_blank" rel="noopener">See it on setlist.fm</a></p></details>`;
+        const same = x.date === s.date,
+          link = /^https:\/\/www\.setlist\.fm\//.test(x.url) ? esc(x.url) : 'https://www.setlist.fm';
+        if (!x.songs.length)
+          return up(s)
+            ? ''
+            : `<p style="margin-top:34px">Nobody has added the songs yet. <a class="lk" href="${link}" target="_blank" rel="noopener">Add them on setlist.fm</a></p>`;
+        return `<details class="played" ${same && !i ? 'open' : ''}><summary><h2>What ${esc(x.artist)} played${same ? '' : ` in ${esc(x.city)}`}</h2></summary>${same ? '' : `<p class="q">That was ${day(x.date)}. This night’s set isn’t on setlist.fm yet.</p>`}<ol class="trk">${x.songs.map((t) => `<li>${esc(t.name)}${t.by || t.encore ? ` <span class="q">${[t.by && esc(t.by) + ' cover', t.encore && 'encore'].filter(Boolean).join(', ')}</span>` : ''}</li>`).join('')}</ol><p class="q"><a href="${link}" target="_blank" rel="noopener">See it on setlist.fm</a></p></details>`;
       })
       .join('');
   const uh = (u) => 'u-' + hash(u);
@@ -649,7 +780,7 @@ ${C.map((c) => {
         .slice(0, 4);
       return `${ready && !logs().some((l) => l.u === me) ? '<p class="hi">Keep a diary of the shows you go to, and see what your friends thought.</p>' : ''}<div class="rail" id="rail" tabindex="0" aria-label="Posters, use the left and right arrow keys">${s.map((s, i) => `<a href="#show-${s.id}" data-i="${i}" style="--ar:${ar(s)}" tabindex="-1" draggable="false">${poster(s, i > 5)}</a>`).join('')}</div><div class="cap" id="cap">${caption(s[at])}</div>
 ${f.length ? `<section class="sec"><h2>From your friends</h2>${diary(f, 1)}</section>` : ''}
-<section class="sec"><div class="bar"><h2>Find a show</h2><label class="fld" style="flex:0 1 380px">${ic('find')}<input type="search" id="q" aria-label="Search shows" placeholder="Search bands, venues, cities" value="${esc(q)}"></label></div><div id="res">${found()}</div></section>`;
+<section class="sec"><div class="bar"><h2>Find a show</h2><label class="fld" style="flex:0 1 380px">${ic('find')}<input type="search" id="q" aria-label="Search shows" placeholder="Search bands, venues, cities" value="${esc(q)}"></label></div><div id="res">${found()}</div><div class="farbox" data-far="show"></div></section>`;
     },
     show(id) {
       const s = show(id);
@@ -735,7 +866,7 @@ ${
     pick() {
       if (drafts.new?.edit) delete drafts.new;
       const n = (drafts.new ??= { q: '', artist: '', venue: '', date: '', img: '' });
-      return `<section class="sec" style="padding-top:36px">${ready && !canWrite ? '<p style="margin-bottom:26px;max-width:44ch">You can look around, but you can’t save here yet.</p>' : ''}<form class="f" data-n="1" novalidate style="max-width:none"><h1 style="margin-bottom:24px">${tx('log_title')}</h1><label class="fld" style="max-width:680px">${ic('find')}<input type="search" class="big" id="n-q" data-n="q" maxlength="60" autocomplete="off" aria-label="Who did you see?" placeholder="Band, artist or venue" value="${esc(n.q)}"></label><div class="res" id="picks" style="margin-top:22px">${picks()}</div></form></section>`;
+      return `<section class="sec" style="padding-top:36px">${ready && !canWrite ? '<p style="margin-bottom:26px;max-width:44ch">You can look around, but you can’t save here yet.</p>' : ''}<form class="f" data-n="1" novalidate style="max-width:none"><h1 style="margin-bottom:24px">${tx('log_title')}</h1><label class="fld" style="max-width:680px">${ic('find')}<input type="search" class="big" id="n-q" data-n="q" maxlength="60" autocomplete="off" aria-label="Who did you see?" placeholder="Band, artist or venue" value="${esc(n.q)}"></label><div class="res" id="picks" style="margin-top:22px">${picks()}</div><div class="farbox" data-far="log"></div><div class="res" id="own" style="margin-top:22px">${own()}</div></form></section>`;
     },
     fresh() {
       const n = (drafts.new ??= { q: '', artist: '', venue: '', date: '', img: '' });
@@ -1033,7 +1164,9 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
     }
   };
   const lost = () =>
-    `<section class="sec" style="padding-top:36px"><h1>That show isn’t here</h1><p style="margin-top:16px"><a class="btn" href="#home">See all shows</a></p></section>`;
+    tried[location.hash.replace(/^#(show|log)-/, '')] === 'busy'
+      ? '<section class="sec" style="padding-top:36px"><p role="status">Looking up that show…</p></section>'
+      : `<section class="sec" style="padding-top:36px"><h1>That show isn’t here</h1><p style="margin-top:16px"><a class="btn" href="#home">See all shows</a></p></section>`;
   const lostWho = () =>
     `<section class="sec" style="padding-top:36px"><h1>Nobody here</h1><p style="margin-top:16px"><a class="btn" href="#home">See all shows</a></p></section>`;
   const todo = (L) => {
@@ -1164,21 +1297,22 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
       }`,
     );
   };
+  const own = () => {
+    const k = (drafts.new?.q || '').trim();
+    return `<button type="button" class="btn" data-a="fresh">${ic('add')}${k ? `Add “${esc(k)}”` : 'Add a show that isn’t listed'}</button>`;
+  };
   const picks = () => {
     const k = (drafts.new?.q || '').trim(),
       r = shows()
         .filter((s) => !up(s) && (s.artist + ' ' + s.venue).toLowerCase().includes(k.toLowerCase()))
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, 6);
-    return (
-      r
-        .map(
-          (s) =>
-            `<button type="button" data-a="to" data-v="log-${s.id}">${poster(s)}<span><h3>${esc(s.artist)}</h3><span class="sm q">${esc(s.venue)}, ${when(s)}</span></span></button>`,
-        )
-        .join('') +
-      `<button type="button" class="btn" data-a="fresh">${ic('add')}${k ? `Add “${esc(k)}”` : 'Add a show that isn’t listed'}</button>`
-    );
+    return r
+      .map(
+        (s) =>
+          `<button type="button" data-a="to" data-v="log-${s.id}">${poster(s)}<span><h3>${esc(s.artist)}</h3><span class="sm q">${esc(s.venue)}, ${when(s)}</span></span></button>`,
+      )
+      .join('');
   };
 
   /* Entries people typed into earlier versions of this page */
@@ -1248,6 +1382,7 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
       )
         delete drafts[k];
     stowSoon();
+    if (k && /^sf-/.test(id) && !(k === 'log' && show(id))) fetchFar(id);
     if (h === 'alerts') markAll();
     $('#app').innerHTML = k
       ? view[k](id)
@@ -1292,6 +1427,7 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
         : a.removeAttribute('aria-current'),
     );
     if ($('#rail')) stage();
+    fillFar();
     badge();
     if (h === 'alerts') $('.bell').setAttribute('aria-current', 'page');
     else {
@@ -1525,6 +1661,12 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
     step(v) {
       step(+v);
     },
+    farMore() {
+      lookFar(far.q, true);
+    },
+    farAgain() {
+      lookFar(far.q);
+    },
     to(v) {
       location.hash = v;
     },
@@ -1669,6 +1811,7 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
     if (t.id === 'q') {
       q = t.value;
       $('#res').innerHTML = found();
+      lookFar(q);
     } else if (D.c) said[D.c] = t.value;
     else if (D.pf) {
       drafts.prof[D.pf] = t.value;
@@ -1686,7 +1829,11 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
     else if (t.id === 'ct') drafts.city = t.value;
     else if (D.n && t.tagName === 'INPUT') {
       drafts.new[D.n] = t.value;
-      if (D.n === 'q') $('#picks').innerHTML = picks();
+      if (D.n === 'q') {
+        $('#picks').innerHTML = picks();
+        $('#own').innerHTML = own();
+        lookFar(t.value);
+      }
     } else if (D.act) {
       const a = cur().acts[+D.act];
       a.r = +t.value;
