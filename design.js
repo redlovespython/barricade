@@ -26,7 +26,10 @@
     fonts = document.createElement('link');
   fonts.rel = 'stylesheet';
   document.head.append(fonts, st);
-  const page = () => (document.body.dataset.page = (location.hash.slice(1) || 'home').split('-')[0]);
+  const page = () =>
+    (document.body.dataset.page = (location.hash.slice(1) || 'home')
+      .replace(/^(?!p-)([a-z]+)-.*/, '$1')
+      .replace(/[^\w-]/g, ''));
   page();
   addEventListener('hashchange', page);
 
@@ -37,7 +40,11 @@
     return s && s.out === n.data ? s.src : n.data;
   };
   const word = (n) => {
-    if (/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentElement?.tagName)) return;
+    if (
+      /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentElement?.tagName) ||
+      n.parentElement?.closest('[data-b],[data-own]')
+    )
+      return;
     const src = original(n),
       key = src.trim().replace(/\s+/g, ' '),
       w = D.rules.words,
@@ -51,7 +58,59 @@
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) word(w.currentNode);
   };
+  /* Added pages: rules.pages maps an address to { title, menu, blocks }. */
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
+  const own = () =>
+    Object.entries(D.rules.pages || {}).filter(
+      ([k, p]) => /^[a-z0-9-]{1,40}$/.test(k) && p && typeof p === 'object',
+    );
+  const link = (to) => (/^(https?:\/\/|mailto:|#)/i.test(to || '') ? to : '#home');
+  const block = (b, tools) => {
+    const a = `class="b-${esc(b.id)}" data-b="${esc(b.id)}"`,
+      v = esc(b.v);
+    if (b.t === 'heading') return `<h2 ${a}>${v}</h2>`;
+    if (b.t === 'text') return `<p ${a}>${v}</p>`;
+    if (b.t === 'picture')
+      return /^posters\/[\w. ()-]+\.(jpe?g|png|webp|gif|avif)$/i.test(b.v || '')
+        ? `<img ${a} src="${v}" alt="${esc(b.alt)}">`
+        : parent !== window
+          ? `<div ${a} style="width:min(100%,560px);padding:60px 20px;background:var(--soft)"></div>`
+          : '';
+    if (b.t === 'button') {
+      const to = link(b.to);
+      return `<a class="go b-${esc(b.id)}" data-b="${esc(b.id)}" href="${esc(to)}" ${to[0] === '#' ? '' : 'target="_blank" rel="noopener"'}>${v}</a>`;
+    }
+    if (b.t === 'shows') {
+      const L = tools
+        .shows()
+        .filter((s) => (b.v === 'up' ? tools.up(s) : b.v === 'past' ? !tools.up(s) : true));
+      L.sort((x, y) => (b.v === 'up' ? x.date.localeCompare(y.date) : y.date.localeCompare(x.date)));
+      return `<ul class="gal b-${esc(b.id)}" data-b="${esc(b.id)}">${tools.gal(L)}</ul>`;
+    }
+    return '';
+  };
+  const menu = () => {
+    const nav = document.querySelector('nav');
+    nav.querySelectorAll('[data-own]').forEach((a) => a.remove());
+    for (const [k, p] of own()
+      .filter(([, p]) => p.menu)
+      .slice(0, 2)) {
+      const a = document.createElement('a');
+      a.href = '#p-' + k;
+      a.dataset.own = k;
+      a.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 3.500L15 3l4 4.500V21l-13.500-.5zM9 11h6M9 15.500h6"/></svg><span>${esc(p.title)}</span>`;
+      if (location.hash === a.hash) a.setAttribute('aria-current', 'page');
+      nav.append(a);
+    }
+  };
+  let drawn = '';
   const D = (window.design = {
+    page(k, tools) {
+      const p = own().find(([x]) => x === k)?.[1];
+      return p
+        ? `<section class="sec pg pg-${k}"><h1 data-b="title">${esc(p.title)}</h1>${(Array.isArray(p.blocks) ? p.blocks : []).map((b) => block(b || {}, tools)).join('')}</section>`
+        : '<section class="sec" style="padding-top:36px"><h1>That page isn’t here</h1><p style="margin-top:16px"><a class="btn" href="#home">See all shows</a></p></section>';
+    },
     rules: {},
     FONTS,
     original,
@@ -62,6 +121,12 @@
       );
       const href = used.length ? `https://fonts.googleapis.com/css2?${used.join('&')}&display=swap` : '';
       if (href && fonts.getAttribute('href') !== href) fonts.href = href;
+      const now = JSON.stringify(D.rules.pages || {});
+      if (now !== drawn) {
+        drawn = now;
+        menu();
+        if (location.hash.startsWith('#p-')) D.redraw?.();
+      }
       words(document.body);
     },
   });

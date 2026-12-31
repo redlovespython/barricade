@@ -7,7 +7,7 @@
     });
   let site, showList;
   try {
-    [site, showList] = await Promise.all([load('site.json'), load('shows.json')]);
+    [site, showList] = await Promise.all([load('site.json'), load('shows.json'), window.design?.ready]);
   } catch {
     document.querySelector('#app').innerHTML =
       '<section class="sec" style="padding-top:36px"><h1>The site didn’t load</h1><p style="margin-top:16px">Refresh the page to try again.</p></section>';
@@ -1261,9 +1261,11 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
                           ? view.pick()
                           : h === 'add'
                             ? view.fresh()
-                            : ['diary', 'friends', 'profile'].includes(h)
-                              ? view[h]()
-                              : view.home();
+                            : h.startsWith('p-') && window.design
+                              ? design.page(h.slice(2), { gal, up, shows })
+                              : ['diary', 'friends', 'profile'].includes(h)
+                                ? view[h]()
+                                : view.home();
     document.body.classList.toggle('form', /^(log-.*|add|profile|favorites)$/.test(h));
     document.querySelectorAll('nav a').forEach((a) =>
       a.hash ===
@@ -1285,6 +1287,7 @@ ${B.length ? `<h2 style="margin-top:56px">Finally saw them</h2><ul class="gal">$
     if (k === 'show' && show(id)) seen(id);
     if (f) document.getElementById(f)?.focus({ preventScroll: true });
   };
+  if (window.design) design.redraw = draw;
   /* Poster rail: the centred poster sets scale, page colour and caption. */
   const stage = () => {
     const R = $('#rail'),

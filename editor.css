@@ -466,3 +466,14 @@ aside select {
     gap: 3px;
   }
 }
+
+@media (max-width: 720px) {
+  aside.idle {
+    max-height: 46dvh;
+  }
+}
+dialog input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}

@@ -73,9 +73,104 @@
         h,
         h.startsWith('show-') ? 'This show' : h.startsWith('log-') ? 'Logging a show' : 'This page',
       ]);
-    $('#page').innerHTML = L.map(
-      ([k, t]) => `<option value="${esc(k)}" ${k === h ? 'selected' : ''}>${t}</option>`,
-    ).join('');
+    const O = Object.entries(rules.pages || {}).map(([k, p]) => ['p-' + k, p.title || 'Untitled']);
+    const opt = ([k, x]) => `<option value="${esc(k)}" ${k === h ? 'selected' : ''}>${esc(x)}</option>`;
+    $('#page').innerHTML =
+      L.filter(([k]) => !k.startsWith('p-'))
+        .map(opt)
+        .join('') +
+      (O.length ? `<optgroup label="Added pages">${O.map(opt).join('')}</optgroup>` : '') +
+      '<option value="+">Add a page…</option>';
+  };
+
+  /* ---------- added pages ---------- */
+  const slug = () => (win.location.hash.startsWith('#p-') ? win.location.hash.slice(3) : '');
+  const mine = () => rules.pages?.[slug()];
+  const blockOf = (e) => (mine() && e?.closest?.('[data-b]')?.dataset.b) || '';
+  const blk = () => mine()?.blocks.find((b) => b.id === blockOf(el));
+  const forget = (part) => {
+    for (const z of ['all', 'phone', 'computer'])
+      for (const s in rules[z] || {}) if (s.split(/[\s>.:[\]=()]+/).includes(part)) delete rules[z][s];
+  };
+  const inMenu = () => Object.values(rules.pages || {}).filter((p) => p.menu).length;
+  const addPage = () => {
+    pub.innerHTML = `<form method="dialog"><h2 id="pubh">Add a page</h2><label class="lab" for="pn">Name</label><input type="text" id="pn" maxlength="40" autocomplete="off" style="margin:8px 0 14px"><label style="display:flex;gap:10px;align-items:center;min-height:40px"><input type="checkbox" id="pm" ${inMenu() < 2 ? 'checked' : 'disabled'}> ${inMenu() < 2 ? 'Show it in the site’s menu' : 'The menu already has two added pages'}</label><div class="act"><button class="main">Add page</button><button type="button" id="no">Cancel</button></div></form>`;
+    pub.showModal();
+    $('#no').onclick = () => pub.close();
+    pub.querySelector('form').onsubmit = (e) => {
+      const title = $('#pn').value.trim().replace(/\s+/g, ' ');
+      if (!title) return (e.preventDefault(), $('#pn').focus());
+      const base =
+        title
+          .toLowerCase()
+          .normalize('NFKD')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 32) || 'page';
+      let k = base;
+      for (let n = 2; rules.pages?.[k]; n++) k = base + '-' + n;
+      mark();
+      (rules.pages ??= {})[k] = { title, menu: $('#pm').checked, blocks: [] };
+      apply();
+      win.location.hash = 'p-' + k;
+    };
+  };
+  const KINDS = {
+    heading: ['Heading', 'New heading'],
+    text: ['Text', 'Write something here.'],
+    picture: ['Picture', ''],
+    button: ['Button', 'See the shows'],
+    shows: ['Show posters', 'all'],
+  };
+  const addBlock = (t) => {
+    const id = Math.random().toString(36).slice(2, 8);
+    mark();
+    const at = mine().blocks.indexOf(blk());
+    mine().blocks.splice(at >= 0 ? at + 1 : blockOf(el) === 'title' ? 0 : mine().blocks.length, 0, {
+      id,
+      t,
+      v: t === 'picture' ? shows[0]?.poster || '' : KINDS[t][1],
+      ...(t === 'button' ? { to: '#home' } : {}),
+    });
+    apply();
+    tab = 'text';
+    const e = doc.querySelector(`[data-b="${id}"]`);
+    if (e) {
+      e.scrollIntoView({ block: 'center' });
+      pick(e);
+      if (!small.matches) panel.querySelector('[data-word]')?.select();
+    }
+  };
+  const addRow = () =>
+    `<div class="act">${Object.entries(KINDS)
+      .map(([k, [n]]) => `<button data-add="${k}">${n}</button>`)
+      .join('')}</div>`;
+  const pageTools = () => {
+    const p = mine();
+    return `<h2>${esc(p.title || 'Untitled')}</h2><section class="now"><span class="lab">Add to this page</span>${addRow()}</section><section class="now"><label class="lab" for="pt">Page name</label><input type="text" id="pt" data-title maxlength="40" value="${esc(p.title)}"><button data-a="menu" aria-pressed="${!!p.menu}">${p.menu ? 'In the menu' : 'Not in the menu'}</button><button data-a="page">Page colors and font</button><button data-a="delpage">Delete this page</button></section>`;
+  };
+  /* The fields for what a block shows, on top of the usual styling. */
+  const blockFields = (b) => {
+    if (b.t === 'heading' || b.t === 'text' || b.t === 'button') {
+      const L = [
+          ...PAGES.map(([k, n]) => ['#' + k, n]),
+          ...Object.entries(rules.pages).map(([k, p]) => ['#p-' + k, p.title]),
+        ],
+        web = b.t === 'button' && !L.some(([k]) => k === b.to);
+      return `<textarea data-word aria-label="Wording" rows="${b.t === 'text' ? 5 : 2}">${esc(b.v)}</textarea>${b.t === 'button' ? `<select data-to aria-label="Goes to">${L.map(([k, n]) => `<option value="${esc(k)}" ${k === b.to ? 'selected' : ''}>Goes to ${esc(n)}</option>`).join('')}<option value="web" ${web ? 'selected' : ''}>Goes to another website</option></select>${web ? `<input type="text" data-web inputmode="url" placeholder="https://" aria-label="Web address" value="${esc(b.to === 'https://' ? '' : b.to)}">` : ''}` : ''}`;
+    }
+    if (b.t === 'picture') {
+      const L = [...new Map(shows.filter((s) => s.poster).map((s) => [s.poster, s.artist])).entries()],
+        other = !L.some(([k]) => k === b.v);
+      return `<select data-pic aria-label="Picture">${L.map(([k, n]) => `<option value="${esc(k)}" ${k === b.v ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="other" ${other ? 'selected' : ''}>Your own picture</option></select>${other ? `<p style="margin:0">Upload it under <a href="${CMS.replace('file/', 'media/default')}" target="_blank" rel="noopener">Media in Pages CMS</a>, then type its file name.</p><input type="text" data-file placeholder="my-photo.jpg" aria-label="File name" value="${esc((b.v || '').replace('posters/', ''))}">` : ''}<input type="text" data-alt placeholder="Describe it for people who can’t see it" aria-label="Description" value="${esc(b.alt)}">`;
+    }
+    return `<select data-which aria-label="Which shows">${[
+      ['all', 'All shows'],
+      ['up', 'Coming up'],
+      ['past', 'Past shows'],
+    ]
+      .map(([k, n]) => `<option value="${k}" ${k === b.v ? 'selected' : ''}>${n}</option>`)
+      .join('')}</select>`;
   };
 
   /* ---------- naming and finding things ---------- */
@@ -135,6 +230,8 @@
   };
   const name = (e) => {
     if (e === doc.documentElement) return 'Whole page';
+    if (e.matches('.pg')) return 'Page';
+    if (e.matches('.pg > .gal')) return 'Show posters';
     if (e.tagName === 'BUTTON' || e.matches('.go,.btn')) return 'Button';
     if (e.tagName === 'A') return e.querySelector('img') ? 'Poster' : 'Link';
     if (e.tagName === 'IMG' && e.dataset.p) return 'Poster';
@@ -164,13 +261,22 @@
     next = [];
   };
   const clean = () => {
-    for (const z of ['all', 'phone', 'computer', 'words'])
+    for (const z of ['all', 'phone', 'computer', 'words', 'pages'])
       if (rules[z] && !Object.keys(rules[z]).length) delete rules[z];
   };
+  let named = '';
   const apply = () => {
     clean();
     D.rules = rules;
     D.apply();
+    relink();
+    const n = Object.entries(rules.pages || {})
+      .map(([k, p]) => k + p.title)
+      .join();
+    if (n !== named) {
+      named = n;
+      pages();
+    }
     try {
       localStorage.setItem(KEY, JSON.stringify({ base: live, rules }));
     } catch {}
@@ -204,6 +310,7 @@
     rules = a.pop();
     last = '';
     apply();
+    if (slug() && !mine()) win.location.hash = 'home';
     draw();
   };
   const undo = () => step(past, next),
@@ -232,14 +339,16 @@
   const place = (n, r) => {
     for (const k in r) n.style[k] = r[k] + 'px';
   };
+  const relink = () => {
+    if (!el || el.isConnected) return;
+    const c = sels && find(sels.s)[sels.i];
+    if (c) el = c;
+    else pick(null);
+  };
   function outline() {
     if (!doc) return;
     /* The site redraws itself now and then, so pick the same thing up again. */
-    if (el && !el.isConnected) {
-      const c = sels && find(sels.s)[sels.i];
-      if (c) el = c;
-      else pick(null);
-    }
+    relink();
     box.hidden = !el || whole() || trying;
     if (box.hidden) return;
     const r = rect(el);
@@ -248,6 +357,7 @@
     box.classList.toggle('tiny', r.height < 60 || r.width < 60);
   }
   const pick = (e) => {
+    if (e?.matches?.('.pg')) e = null;
     el = e;
     last = '';
     hov.hidden = true;
@@ -255,6 +365,7 @@
     if (e && e !== doc.documentElement) {
       const s = `body ${path(e, false)}`;
       sels = { s, i: find(s).indexOf(e) };
+      if (e.dataset?.b) sels = { s: `[data-b="${e.dataset.b}"]`, i: 0 };
       $('#tag').textContent = name(e);
     }
     draw();
@@ -347,7 +458,13 @@
         .map(([s]) => [z, s]),
     );
     if (!el) {
-      panel.innerHTML = `<h2>${small.matches ? 'Tap' : 'Click'} anything to change it</h2><p>Then drag it to move it, or pull a corner to resize it.</p><div class="act" style="margin-top:14px"><button data-a="page">Page colors and font</button></div>${hidden.length ? `<section class="now" style="display:grid"><span class="lab">Hidden</span><div class="act">${hidden.map(([z, s], i) => `<button data-show="${i}">Show ${esc((find(s)[0] ? name(find(s)[0]) : 'item').toLowerCase())}${find(s)[0]?.textContent.trim() ? ' “' + esc(find(s)[0].textContent.trim().slice(0, 18)) + '”' : ''}</button>`).join('')}</div></section>` : ''}`;
+      panel.innerHTML =
+        (mine()
+          ? pageTools()
+          : `<h2>${small.matches ? 'Tap' : 'Click'} anything to change it</h2><p>Then drag it to move it, or pull a corner to resize it.</p><div class="act" style="margin-top:14px"><button data-a="page">Page colors and font</button><button data-a="addpage">Add a page</button></div>`) +
+        (hidden.length
+          ? `<section class="now" style="display:grid"><span class="lab">Hidden</span><div class="act">${hidden.map(([z, s], i) => `<button data-show="${i}">Show ${esc((find(s)[0] ? name(find(s)[0]) : 'item').toLowerCase())}${find(s)[0]?.textContent.trim() ? ' “' + esc(find(s)[0].textContent.trim().slice(0, 18)) + '”' : ''}</button>`).join('')}</div></section>`
+          : '');
       panel.querySelectorAll('[data-show]').forEach(
         (b) =>
           (b.onclick = () => {
@@ -363,16 +480,19 @@
     }
     const all = whole() ? 0 : find(`body ${path(el, false)}`).length,
       T = textIn(el),
+      bid = blockOf(el),
+      B = blk(),
       src = T ? D.original(T).trim().replace(/\s+/g, ' ') : '',
       g = win.getComputedStyle(el),
       group = el.children.length > 1 && !/^svg$/i.test(el.tagName);
     const media = /^(IMG|SVG|VIDEO)$/i.test(el.tagName),
       S = [];
+    if (media && B?.t === 'picture') S.push(['text', 'Picture', blockFields(B)]);
     if (!media)
       S.push([
         'text',
         'Text',
-        `${T ? (fromShow(src) ? `<p style="margin:0">This comes from the show list. <a href="${CMS}shows" target="_blank" rel="noopener">Edit the show</a></p>` : `<textarea data-word aria-label="Wording" rows="2">${esc(T.data.trim().replace(/\s+/g, ' '))}</textarea>`) : ''}${fontRow()}${
+        `${B ? blockFields(B) : T ? (bid !== 'title' && fromShow(src) ? `<p style="margin:0">This comes from the show list. <a href="${CMS}shows" target="_blank" rel="noopener">Edit the show</a></p>` : `<textarea data-word aria-label="Wording" rows="2">${esc(T.data.trim().replace(/\s+/g, ' '))}</textarea>`) : ''}${fontRow()}${
           whole()
             ? ''
             : row('font-size') +
@@ -417,7 +537,7 @@
       S.push([
         'arrange',
         'Arrange',
-        `<div class="two"><button data-a="earlier">Move earlier</button><button data-a="later">Move later</button></div>${group ? `<div class="seg full"><button data-a="stack">Stack</button><button data-a="side">Side by side</button></div>` : ''}${get('translate') ? '<button data-reset="translate">Put back where it was</button>' : ''}<div class="two"><button data-a="hide">Hide</button><button data-a="reset">Reset all of it</button></div>`,
+        `<div class="two"><button data-a="earlier">Move earlier</button><button data-a="later">Move later</button></div>${mine() ? `<span class="lab">Add below this</span>${addRow()}` : ''}${group ? `<div class="seg full"><button data-a="stack">Stack</button><button data-a="side">Side by side</button></div>` : ''}${get('translate') ? '<button data-reset="translate">Put back where it was</button>' : ''}<div class="two"><button data-a="hide">${B && el.dataset.b ? 'Delete' : 'Hide'}</button><button data-a="reset">Reset all of it</button></div>`,
       ]);
     }
     if (tab !== 'where' && !S.some(([k]) => k === tab)) tab = S[0][0];
@@ -451,20 +571,53 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     if (!/flex|grid/.test(c.display)) set({ display: 'flex', 'flex-direction': 'column' }, sel(p));
     S.forEach((k, n) => set({ order: String(n + 1) }, sel(p) + '>' + k.tagName.toLowerCase() + nth(k)));
   };
+  const shuffle = (by) => {
+    const B = mine().blocks,
+      i = B.indexOf(blk()),
+      j = i + by;
+    if (j < 0 || j >= B.length) return toast(by < 0 ? 'It’s already first.' : 'It’s already last.');
+    mark();
+    B.splice(j, 0, B.splice(i, 1)[0]);
+  };
   const act = {
     up: () => pick(up(el)),
     close: () => pick(null),
     page: () => {
       pick(doc.documentElement);
     },
-    earlier: () => reorder(-1),
-    later: () => reorder(1),
+    earlier: () => (blk() && el.dataset.b ? shuffle(-1) : reorder(-1)),
+    later: () => (blk() && el.dataset.b ? shuffle(1) : reorder(1)),
+    addpage: () => addPage(),
+    menu: () => {
+      if (!mine().menu && inMenu() > 1) return toast('The menu fits two added pages. Take one out first.');
+      mark();
+      mine().menu = !mine().menu;
+    },
+    delpage: () => {
+      const k = slug(),
+        name = mine().title;
+      mark();
+      delete rules.pages[k];
+      forget('pg-' + k);
+      forget('p-' + k);
+      for (const p of Object.values(rules.pages))
+        for (const b of p.blocks) if (b.to === '#p-' + k) b.to = '#home';
+      win.location.hash = 'home';
+      toast(`Deleted ${name}. Undo brings it back.`);
+    },
     stack: () => (mark(), set({ display: 'flex', 'flex-direction': 'column' })),
     side: () => (mark(), set({ display: 'flex', 'flex-direction': 'row' })),
     cut: () => (mark(), set({ 'clip-path': get('clip-path') ? null : 'none' })),
     pattern: () => (mark(), set({ 'background-image': get('background-image') ? null : 'none' })),
     hide: () => {
       mark();
+      const b = blk();
+      if (b && el.dataset.b) {
+        mine().blocks.splice(mine().blocks.indexOf(b), 1);
+        forget('b-' + b.id);
+        pick(null);
+        return toast('Deleted. Undo brings it back.');
+      }
       set({ display: 'none' });
       pick(null);
       toast('Hidden. Undo brings it back.');
@@ -473,13 +626,14 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
       mark();
       for (const z of ['all', 'phone', 'computer']) if (rules[z]) delete rules[z][sel()];
       const T = textIn(el);
-      if (T && rules.words) delete rules.words[D.original(T).trim().replace(/\s+/g, ' ')];
+      if (T && rules.words && !blockOf(el)) delete rules.words[D.original(T).trim().replace(/\s+/g, ' ')];
     },
   };
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
+    if (d.add) return addBlock(d.add);
     if (d.tab) tab = d.tab;
     else if (d.a) act[d.a]();
     else if (d.reset) {
@@ -521,7 +675,16 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
   panel.addEventListener('input', (e) => {
     const t = e.target,
       d = t.dataset;
-    if ('word' in d) {
+    if ('title' in d || ('word' in d && blockOf(el) === 'title')) {
+      mark('title' + slug());
+      mine().title = t.value.trim().replace(/\s+/g, ' ') || 'Untitled';
+    } else if ('word' in d && blk()) {
+      mark('block' + blk().id);
+      blk().v = t.value;
+    } else if ('alt' in d) {
+      mark('alt' + blk().id);
+      blk().alt = t.value;
+    } else if ('word' in d) {
       const n = textIn(el);
       if (!n) return;
       const s = D.original(n).trim().replace(/\s+/g, ' '),
@@ -540,10 +703,43 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     } else return;
     apply();
   });
+  /* Leaving a field must not rebuild the panel under a click that is still happening, or lose the keyboard's place. */
+  let pressed = false,
+    waiting = false;
+  const redraw = () => {
+    waiting = true;
+    if (!pressed) setTimeout(flush);
+  };
+  const flush = () => {
+    if (!waiting) return;
+    waiting = false;
+    const a = panel.contains(document.activeElement) ? document.activeElement : null,
+      q =
+        a &&
+        [...a.attributes]
+          .filter((x) => /^data-|^type$/.test(x.name))
+          .map((x) => `[${x.name}="${CSS.escape(x.value)}"]`)
+          .join('');
+    draw();
+    if (q) panel.querySelector(q)?.focus({ preventScroll: true });
+  };
+  panel.addEventListener('pointerdown', () => (pressed = true));
+  for (const k of ['pointerup', 'pointercancel'])
+    addEventListener(k, () => setTimeout(() => ((pressed = false), flush())));
   panel.addEventListener('change', (e) => {
     const t = e.target,
       d = t.dataset;
-    if ('font' in d) {
+    const b = blk();
+    if (b && ['to', 'web', 'pic', 'file', 'which'].some((k) => k in d)) {
+      const v = t.value.trim();
+      mark();
+      if ('to' in d) b.to = v === 'web' ? 'https://' : v;
+      else if ('web' in d) b.to = !v ? 'https://' : /^(https?:\/\/|mailto:)/i.test(v) ? v : 'https://' + v;
+      else if ('pic' in d) b.v = v === 'other' ? '' : v;
+      else if ('file' in d) b.v = v ? 'posters/' + v.replace(/^.*\//, '') : '';
+      else b.v = v;
+      apply();
+    } else if ('font' in d) {
       mark();
       set({ 'font-family': t.value ? `"${t.value}",sans-serif` : null }, whole() ? sel() + ' body' : sel());
       if (whole()) toast('Font changed everywhere.');
@@ -560,8 +756,7 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
       }
     }
     last = '';
-    draw();
-    if (d.w) panel.querySelector(`[data-w="${d.w}"]`)?.focus({ preventScroll: true });
+    if (!['word', 'title', 'alt'].some((k) => k in d)) redraw();
   });
 
   /* ---------- working on the page ---------- */
@@ -643,8 +838,8 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
         startMove(e);
         drag.inner = t;
       } else {
-        pick(t);
-        if (!whole()) startMove(e);
+        pick(t === doc.documentElement && mine() ? null : t);
+        if (el && !whole()) startMove(e);
       }
     });
     on('pointermove', (e) => {
@@ -797,6 +992,7 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     }
   };
   $('#page').onchange = (e) => {
+    if (e.target.value === '+') return (pages(), addPage());
     pick(null);
     win.location.hash = e.target.value;
   };
