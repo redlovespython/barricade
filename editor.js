@@ -217,8 +217,8 @@
     NAV: 'Menu',
     HEADER: 'Top bar',
     FOOTER: 'Bottom text',
-    INPUT: 'Field',
-    TEXTAREA: 'Field',
+    INPUT: 'Text box',
+    TEXTAREA: 'Text box',
     FORM: 'Form',
     UL: 'List',
     OL: 'List',
@@ -261,7 +261,7 @@
     next = [];
   };
   const clean = () => {
-    for (const z of ['all', 'phone', 'computer', 'words', 'pages'])
+    for (const z of ['all', 'phone', 'computer', 'words', 'hints', 'pages'])
       if (rules[z] && !Object.keys(rules[z]).length) delete rules[z];
   };
   let named = '';
@@ -445,6 +445,11 @@
       )[1] || '';
     return `<select data-font aria-label="Font"><option value="">Host Grotesk</option>${D.FONTS.map((x) => `<option ${x === f ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
   };
+  const isBox = () => !!el?.matches?.(D.BOX) && !!D.hintKey(el);
+  const hintField = () =>
+    isBox()
+      ? `<label class="lab" for="ph">Placeholder</label><input type="text" id="ph" data-hint maxlength="80" value="${esc(el.placeholder)}"><p style="margin:0">It shows while the box is empty and goes away when someone clicks in.</p>`
+      : '';
   function draw() {
     if (!doc) return;
     status();
@@ -492,7 +497,7 @@
       S.push([
         'text',
         'Text',
-        `${B ? blockFields(B) : T ? (bid !== 'title' && fromShow(src) ? `<p style="margin:0">This comes from the show list. <a href="${CMS}shows" target="_blank" rel="noopener">Edit the show</a></p>` : `<textarea data-word aria-label="Wording" rows="2">${esc(T.data.trim().replace(/\s+/g, ' '))}</textarea>`) : ''}${fontRow()}${
+        `${hintField()}${B ? blockFields(B) : T ? (bid !== 'title' && fromShow(src) ? `<p style="margin:0">This comes from the show list. <a href="${CMS}shows" target="_blank" rel="noopener">Edit the show</a></p>` : `<textarea data-word aria-label="Wording" rows="2">${esc(T.data.trim().replace(/\s+/g, ' '))}</textarea>`) : ''}${fontRow()}${
           whole()
             ? ''
             : row('font-size') +
@@ -625,6 +630,7 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     reset: () => {
       mark();
       for (const z of ['all', 'phone', 'computer']) if (rules[z]) delete rules[z][sel()];
+      if (isBox() && rules.hints) delete rules.hints[D.hintKey(el)];
       const T = textIn(el);
       if (T && rules.words && !blockOf(el)) delete rules.words[D.original(T).trim().replace(/\s+/g, ' ')];
     },
@@ -681,6 +687,11 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     } else if ('word' in d && blk()) {
       mark('block' + blk().id);
       blk().v = t.value;
+    } else if ('hint' in d) {
+      const k = D.hintKey(el);
+      mark('hint' + k);
+      (rules.hints ??= {})[k] = t.value;
+      if (t.value === (k[0] === '#' ? '' : k)) delete rules.hints[k];
     } else if ('alt' in d) {
       mark('alt' + blk().id);
       blk().alt = t.value;
@@ -756,7 +767,7 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
       }
     }
     last = '';
-    if (!['word', 'title', 'alt'].some((k) => k in d)) redraw();
+    if (!['word', 'title', 'alt', 'hint'].some((k) => k in d)) redraw();
   });
 
   /* ---------- working on the page ---------- */
@@ -818,7 +829,7 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
       if (trying) return;
       tab = 'text';
       draw();
-      const a = panel.querySelector('[data-word]');
+      const a = panel.querySelector('[data-word],[data-hint]');
       a
         ? (a.focus(), a.select())
         : el &&
@@ -945,7 +956,7 @@ ${S.map(([k, t, h]) => `<section class="${k === tab ? 'now' : ''}"><h3>${t}</h3>
     if (
       mod &&
       (k === 'z' || k === 'y') &&
-      !(typing && e.target.type !== 'number' && !('word' in e.target.dataset))
+      !(typing && e.target.type !== 'number' && !('word' in e.target.dataset || 'hint' in e.target.dataset))
     ) {
       e.preventDefault();
       return k === 'y' || e.shiftKey ? redo() : undo();

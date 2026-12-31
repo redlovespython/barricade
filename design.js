@@ -53,8 +53,24 @@
     if (out !== n.data) n.data = out;
     out === src ? seen.delete(n) : seen.set(n, { src, out });
   };
+  /* Placeholders: rules.hints maps the original placeholder, or #id for a box without one, to the new one. */
+  const BOX =
+    'textarea,input:not([type=range],[type=checkbox],[type=radio],[type=color],[type=file],[type=date],[type=hidden])';
+  const boxes = new WeakMap();
+  const hintKey = (e) => {
+    if (!boxes.has(e)) boxes.set(e, e.placeholder);
+    return boxes.get(e) || (e.id ? '#' + e.id : '');
+  };
+  const hint = (e) => {
+    const h = D.rules.hints,
+      k = hintKey(e),
+      to = k && h && Object.hasOwn(h, k) && typeof h[k] === 'string' ? h[k] : boxes.get(e);
+    if (e.placeholder !== to) e.placeholder = to;
+  };
   const words = (root) => {
     if (root.nodeType === 3) return word(root);
+    if (root.matches?.(BOX)) hint(root);
+    root.querySelectorAll?.(BOX).forEach(hint);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) word(w.currentNode);
   };
@@ -115,6 +131,8 @@
     rules: {},
     FONTS,
     original,
+    BOX,
+    hintKey,
     apply() {
       st.textContent = css(D.rules);
       const used = FONTS.filter((f) => st.textContent.includes(`"${f}"`)).map(
@@ -132,7 +150,7 @@
     },
   });
   new MutationObserver((M) => {
-    if (D.rules.words)
+    if (D.rules.words || D.rules.hints)
       for (const m of M)
         m.type === 'characterData' ? word(m.target) : m.addedNodes.forEach((n) => n.isConnected && words(n));
   }).observe(document.body, { childList: true, characterData: true, subtree: true });
