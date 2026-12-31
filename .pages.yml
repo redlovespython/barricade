@@ -1,0 +1,72 @@
+media:
+  input: posters
+  output: posters
+  categories: [image]
+  rename: safe
+  maxsize: 5MB
+content:
+  - name: shows
+    label: Shows
+    type: file
+    path: content/shows.json
+    list: true
+    operations: false
+    fields:
+      - { name: id, label: ID, type: uuid, hidden: true }
+      - { name: artist, label: Artist, type: string, required: true }
+      - { name: date, label: Date, type: date, required: true }
+      - { name: venue, label: Venue, type: string, required: true }
+      - { name: city, label: City, type: string }
+      - { name: poster, label: Poster, type: image }
+      - { name: color, label: Page color, type: color, description: "Leave this empty and the site picks one from the poster." }
+      - { name: support, label: Also playing, type: string, description: "Separate names with commas." }
+      - { name: headliners, label: Headliners, type: string, list: true, description: "Only for shows with more than one headliner." }
+      - { name: listen, label: Listen link, type: string }
+      - { name: note, label: Note, type: text }
+      - { name: tracks, label: Songs on the album, type: string, list: true }
+  - name: site
+    label: Wording and colors
+    type: file
+    path: content/site.json
+    operations: false
+    fields:
+      - { name: title, label: Browser tab title, type: string }
+      - name: colors
+        label: Colors
+        type: object
+        fields:
+          - { name: light_page, label: Light mode background, type: color }
+          - { name: light_text, label: Light mode text, type: color }
+          - { name: dark_page, label: Dark mode background, type: color }
+          - { name: dark_text, label: Dark mode text, type: color }
+      - { name: pattern, label: Show the small b pattern, type: boolean }
+      - name: text
+        label: Wording
+        type: object
+        fields:
+          - { name: nav_shows, label: "Menu: shows", type: string }
+          - { name: nav_friends, label: "Menu: friends", type: string }
+          - { name: nav_diary, label: "Menu: diary", type: string }
+          - { name: nav_log, label: "Menu: log a show", type: string }
+          - { name: friends_title, label: "Friends page title", type: string }
+          - { name: friends_help, label: "Friends page note", type: text }
+          - { name: friends_empty, label: "Friends page when empty", type: text }
+          - { name: alerts_title, label: "Notifications page title", type: string }
+          - { name: cities_title, label: "Notifications: cities heading", type: string }
+          - { name: cities_help, label: "Notifications: cities note", type: text }
+          - { name: diary_title, label: "Diary title before someone adds a name", type: string }
+          - { name: tab_bucket, label: "Diary tab: bucket list", type: string }
+          - { name: tab_year, label: "Diary tab: year", type: string }
+          - { name: favorites_title, label: "Favorites heading", type: string }
+          - { name: log_title, label: "Log a show: title", type: string }
+          - { name: log_rating, label: "Log a show: rating question", type: string }
+          - { name: log_text, label: "Log a show: writing question", type: string }
+          - { name: log_save, label: "Log a show: save button", type: string }
+          - { name: footer, label: "Small print at the bottom", type: text }
+  - name: design
+    label: Design
+    type: file
+    path: content/design.json
+    operations: false
+    fields:
+      - { name: design, label: Design, type: text, description: "Paste what the visual editor gave you here, then save." }

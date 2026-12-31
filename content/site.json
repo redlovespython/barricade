@@ -1,0 +1,31 @@
+{
+  "title": "Barricade concert diary",
+  "colors": {
+    "light_page": "#ffffff",
+    "light_text": "#111111",
+    "dark_page": "#111111",
+    "dark_text": "#f4f4f4"
+  },
+  "pattern": true,
+  "text": {
+    "nav_shows": "Shows",
+    "nav_friends": "Friends",
+    "nav_diary": "Diary",
+    "nav_log": "Log a show",
+    "friends_title": "Friends",
+    "friends_help": "Friends show up here once they log a show or set up a profile.",
+    "friends_empty": "Nobody else is here yet. Friends show up once they log a show or set up a profile.",
+    "alerts_title": "Notifications",
+    "cities_title": "Shows in your cities",
+    "cities_help": "Follow as many as you like. Shows people add there turn up here.",
+    "diary_title": "Your diary",
+    "tab_bucket": "Bucket list",
+    "tab_year": "Year in posters",
+    "favorites_title": "Favorites",
+    "log_title": "Who did you see?",
+    "log_rating": "How was it?",
+    "log_text": "What do you remember?",
+    "log_save": "Add to diary",
+    "footer": "An early demo. Posters and album covers belong to the artists, designers and venues, and are placeholders here."
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Edit Barricade</title>
+    <link rel="icon" href="brand/icon.svg" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&display=swap"
+    />
+    <link rel="stylesheet" href="editor.css" />
+  </head>
+  <body>
+    <header>
+      <img src="brand/mark.svg" alt="" class="logo" />
+      <select id="page" aria-label="Page"></select>
+      <div class="seg" id="view" role="group" aria-label="Screen size">
+        <button data-view="phone">Phone</button><button data-view="computer">Computer</button>
+      </div>
+      <span class="gap"></span>
+      <button class="icon" id="undo" aria-label="Undo" title="Undo">
+        <svg viewBox="0 0 24 24"><path d="M9 6L4 11l5 5M5 11h9.500l5 4.500V19" /></svg>
+      </button>
+      <button class="icon" id="redo" aria-label="Redo" title="Redo">
+        <svg viewBox="0 0 24 24"><path d="M15 6l5 5-5 5M19 11H9.500l-5 4.500V19" /></svg>
+      </button>
+      <button id="try" aria-pressed="false">Preview</button>
+      <button class="main" id="publish">Publish</button>
+    </header>
+    <main id="stage">
+      <iframe id="site" title="Your site"></iframe>
+      <div id="over" aria-hidden="true">
+        <div id="hov" hidden></div>
+        <i id="gx" hidden></i><i id="gy" hidden></i>
+        <div id="box" hidden>
+          <b id="tag"></b><span data-grip="e"></span><span data-grip="s"></span><span data-grip="se"></span>
+        </div>
+      </div>
+    </main>
+    <aside id="panel" aria-label="Change what’s selected"></aside>
+    <dialog id="pub" aria-labelledby="pubh"></dialog>
+    <div id="toast" role="status" hidden></div>
+    <script src="editor.js"></script>
+  </body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"
+  ><head
+    ><meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Barricade concert diary</title>
+    <meta
+      name="description"
+      content="A shared concert diary, like Letterboxd or Rate Your Music for live shows. Swipe through real gig posters, log the ones you were at with photos and clips, rate the set, sound, crowd and openers, compare with friends, set up a profile with your city, photo and page color, pin favorite shows, follow several cities for upcoming shows, look back by artist, keep a bucket list of artists, log whole festivals set by set, and save your year as one poster image. The page takes its color from the poster on screen." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%235a1522' d='M0 0h100v100H0z'/%3E%3Cg fill='white' transform='translate(10 9) scale(.82)'%3E%3Cpath fill-rule='evenodd' d='M13 10L31 6L29 37L62 33L87 52L83 80L58 94L11 90zM30 52L31 76L55 77L68 69L69 57L57 49z'/%3E%3C/g%3E%3C/svg%3E" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&display=swap" />
+    <link rel="stylesheet" href="style.css" /></head
+  ><body>
+    <header
+      ><a href="#home" aria-label="barricade, home"
+        ><svg class="wm" viewBox="11 5 536 90" aria-hidden="true">
+          <path
+            fill-rule="evenodd"
+            d="M13 10L31 6L29 37L62 33L87 52L83 80L58 94L11 90zM30 52L31 76L55 77L68 69L69 57L57 49zM98 50L118 34L156 38L154 91L136 94L135 87L118 95L96 83zM116 57L137 52L136 73L123 78L114 72zM164 38L182 34L183 44L197 33L209 37L206 55L194 52L183 61L185 91L166 94zM215 34L233 37L232 46L246 36L260 34L259 53L246 54L234 64L231 94L213 91zM267 38L285 35L283 91L265 94zM264 12L283 8L286 27L267 30zM316 34L344 38L341 56L321 52L311 62L313 74L323 78L342 73L345 90L316 95L296 82L292 53zM352 53L370 36L410 34L412 93L394 91L392 86L376 94L355 87zM370 59L391 53L393 72L380 77L372 74zM463 9L481 5L479 92L461 94L460 87L440 94L420 82L423 50L441 35L462 38zM440 56L461 53L460 73L447 78L438 71zM510 35L534 33L548 52L544 71L508 70L516 79L541 75L540 91L510 95L490 81L488 52zM508 59L513 50L526 48L530 57z"
+          /></svg
+        ><svg class="mk" viewBox="11 5 77 90" aria-hidden="true">
+          <path
+            fill-rule="evenodd"
+            d="M13 10L31 6L29 37L62 33L87 52L83 80L58 94L11 90zM30 52L31 76L55 77L68 69L69 57L57 49z"
+          /></svg></a
+      ><nav aria-label="Main"
+        ><a href="#home"
+          ><svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z" /></svg
+          ><span data-t="nav_shows">Shows</span></a
+        ><a href="#friends"
+          ><svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M6.500 4.500l5-.3 1 4.300-1.900 3.200-3.700-.2-1.600-3zM2.500 20l1-4.300 5.500-1.300 5.500 1.400 1 4.200M15.700 5l3 .8.3 3.900-2.700 2M18.500 14.800l2.200 1.200.8 4"
+            /></svg
+          ><span data-t="nav_friends">Friends</span></a
+        ><a href="#diary"
+          ><svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 3.500L19 3v18l-13.500-.5zM5.500 17h13M9 7.500h6" /></svg
+          ><span data-t="nav_diary">Diary</span></a
+        ><a href="#log"
+          ><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg
+          ><span data-t="nav_log">Log a show</span></a
+        ></nav
+      ><a class="bell ib" href="#alerts" aria-label="Notifications"
+        ><svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6.500 16.500L7 8.500 10 5l4.300.2L17 8.800l.5 7.700 2 1.500h-15zM10 21h4" /></svg></a
+    ></header>
+    <main id="app"></main>
+    <footer
+      ><p
+        ><span data-t="footer"
+          >An early demo. Posters and album covers belong to the artists, designers and venues, and are
+          placeholders here.</span
+        >
+        <span id="mode"></span></p
+    ></footer>
+    <dialog id="crop" aria-label="Crop"></dialog><dialog id="big" aria-label="Photo"></dialog
+    ><div id="t" role="status" hidden></div>
+    <script src="design.js"></script>
+    <script src="app.js"></script></body
+></html>
